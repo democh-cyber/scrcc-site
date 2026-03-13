@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>scrcc — Stealth scrcpy Client</title>
+
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --text: #e0e0ec;
+      --primary: #00ffaa;
+      --secondary: #1a1a2e;
+    }
+
+    html, body { height: 100%; margin: 0; padding: 0; }
+    body {
+      font-family: "Outfit", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      box-sizing: border-box;
+    }
+
+    .app-wrapper {
+      width: 100%;
+      min-height: 100%;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    .perspective-container { perspective: 1200px; transform-style: preserve-3d; }
+
+    .card-3d {
+      transform-style: preserve-3d;
+      transition: transform 0.5s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.5s ease;
+      will-change: transform;
+    }
+    .card-3d:hover {
+      transform: translateZ(30px) rotateX(2deg) rotateY(-2deg);
+      box-shadow: 0 30px 60px rgba(0, 255, 170, 0.12), 0 0 40px rgba(0, 255, 170, 0.06);
+    }
+
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(0, 255, 170, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 170, 0.03) 1px, transparent 1px);
+      background-size: 60px 60px;
+      animation: gridMove 20s linear infinite;
+    }
+    @keyframes gridMove {
+      0%   { background-position: 0 0, 0 0; }
+      100% { background-position: 60px 60px, 60px 60px; }
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      animation: orbFloat 8s ease-in-out infinite;
+    }
+    @keyframes orbFloat {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      33%       { transform: translate(30px, -20px) scale(1.1); }
+      66%       { transform: translate(-20px, 20px) scale(0.9); }
+    }
+
+    .shimmer-text {
+      background: linear-gradient(90deg, var(--primary), #00ddff, var(--primary));
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: shimmer 3s linear infinite;
+    }
+    @keyframes shimmer {
+      0%   { background-position: -200% 0; }
+      100% { background-position:  200% 0; }
+    }
+
+    .scanlines::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 255, 170, 0.015) 2px,
+        rgba(0, 255, 170, 0.015) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .phone-3d {
+      transform: perspective(800px) rotateY(-15deg) rotateX(5deg);
+      transition: transform 1s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .phone-3d:hover {
+      transform: perspective(800px) rotateY(-5deg) rotateX(2deg);
+    }
+
+    .stagger-1 { animation-delay: 0.1s; }
+    .stagger-2 { animation-delay: 0.2s; }
+    .stagger-3 { animation-delay: 0.3s; }
+    .stagger-4 { animation-delay: 0.4s; }
+    .stagger-5 { animation-delay: 0.5s; }
+    .stagger-6 { animation-delay: 0.6s; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(40px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .fade-up { opacity: 0; animation: fadeUp 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .fade-in { opacity: 0; animation: fadeIn 1s ease forwards; }
+
+    .pulse-ring { position: relative; }
+    .pulse-ring::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: inherit;
+      border: 2px solid var(--primary);
+      animation: pulseRing 2s ease-out infinite;
+    }
+    @keyframes pulseRing {
+      0%   { transform: scale(1);    opacity: 0.6; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
+
+    .hotkey-table td, .hotkey-table th { padding: 12px 20px; }
+
+    .download-btn {
+      background: linear-gradient(135deg, var(--primary), #00ddaa);
+      color: #0a0a0f;
+      font-weight: 700;
+      border-radius: 12px;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+    }
+    .download-btn::before {
+      content: "";
+      position: absolute;
+      top: 0; left: -100%;
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      transition: left 0.5s ease;
+    }
+    .download-btn:hover::before { left: 100%; }
+    .download-btn:hover {
+      box-shadow: 0 0 30px rgba(0, 255, 170, 0.4), 0 0 60px rgba(0, 255, 170, 0.15);
+      transform: translateY(-2px);
+    }
+
+    .neon-line {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--primary), transparent);
+      opacity: 0.3;
+    }
+
+    .feature-icon {
+      background: linear-gradient(135deg, rgba(0, 255, 170, 0.1), rgba(0, 221, 255, 0.05));
+      border: 1px solid rgba(0, 255, 170, 0.15);
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(30px);
+      transition: all 0.8s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .mono { font-family: "JetBrains Mono", monospace; }
+
+    kbd {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.75rem;
+      padding: 2px 10px;
+      border-radius: 8px;
+      background: rgba(0, 255, 170, 0.08);
+      border: 1px solid rgba(0, 255, 170, 0.15);
+      color: var(--primary);
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--secondary); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+  </style>
+</head>
+
+<body class="h-full">
+  <div class="app-wrapper grid-bg scanlines" id="app-wrapper">
+
+    <!-- Orbs -->
+    <div class="orb" style="width:400px;height:400px;background:rgba(0,255,170,0.06);top:10%;left:-5%;"></div>
+    <div class="orb" style="width:300px;height:300px;background:rgba(0,150,255,0.05);top:60%;right:-5%;animation-delay:-3s;"></div>
+    <div class="orb" style="width:200px;height:200px;background:rgba(0,255,170,0.04);top:40%;left:50%;animation-delay:-5s;"></div>
+
+    <!-- NAV -->
+    <header class="fixed top-0 left-0 right-0 z-50 fade-in" style="animation-delay:0.3s;">
+      <nav class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between"
+           style="backdrop-filter:blur(20px);background:rgba(10,10,15,0.75);border-bottom:1px solid rgba(0,255,170,0.08);border-radius:0 0 16px 16px;">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center"
+               style="background:linear-gradient(135deg,var(--primary),#00ddaa);">
+            <i data-lucide="shield" style="width:18px;height:18px;color:#0a0a0f;"></i>
+          </div>
+          <span class="mono font-bold text-lg" style="color:var(--primary);">scrcc</span>
+        </div>
+
+        <div class="hidden md:flex items-center gap-8">
+          <a href="#features"  class="text-sm opacity-60 hover:opacity-100 transition-opacity">Features</a>
+          <a href="#howitworks" class="text-sm opacity-60 hover:opacity-100 transition-opacity">How It Works</a>
+          <a href="#usecases" class="text-sm opacity-60 hover:opacity-100 transition-opacity">Use Cases</a>
+          <a href="#specs"   class="text-sm opacity-60 hover:opacity-100 transition-opacity">Specs</a>
+          <a href="#hotkeys"   class="text-sm opacity-60 hover:opacity-100 transition-opacity">Hotkeys</a>
+          <a href="#faq"   class="text-sm opacity-60 hover:opacity-100 transition-opacity">FAQ</a>
+          <a href="https://github.com/democh-cyber/scrcpy-stealth" target="_blank" rel="noopener noreferrer"
+             class="text-sm opacity-60 hover:opacity-100 transition-opacity">
+            <i data-lucide="github" style="width:16px;height:16px;display:inline;"></i>
+          </a>
+          <a href="#download" class="download-btn px-5 py-2 text-sm rounded-lg gap-2">
+            <i data-lucide="download" style="width:14px;height:14px;margin-right:6px;"></i> Download
+          </a>
+        </div>
+
+        <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg" style="color:var(--primary);">
+          <i data-lucide="menu" style="width:22px;height:22px;"></i>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Mobile nav overlay -->
+    <div id="mobile-nav" class="fixed inset-0 z-40 hidden"
+         style="background:rgba(10,10,15,0.97);backdrop-filter:blur(20px);">
+      <div class="flex flex-col items-center justify-center h-full gap-8">
+        <a href="#features"   class="text-2xl hover:opacity-70 transition-opacity">Features</a>
+        <a href="#howitworks" class="text-2xl hover:opacity-70 transition-opacity">How It Works</a>
+        <a href="#usecases" class="text-2xl hover:opacity-70 transition-opacity">Use Cases</a>
+        <a href="#specs" class="text-2xl hover:opacity-70 transition-opacity">Specs</a>
+        <a href="#hotkeys"    class="text-2xl hover:opacity-70 transition-opacity">Hotkeys</a>
+        <a href="#faq" class="text-2xl hover:opacity-70 transition-opacity">FAQ</a>
+        <a href="#download" class="download-btn px-8 py-3 text-lg rounded-xl gap-3">
+          <i data-lucide="download" style="width:18px;height:18px;margin-right:8px;"></i> Download .exe
+        </a>
+        <button id="mobile-close-btn" class="mt-4 p-3 rounded-full"
+                style="border:1px solid rgba(0,255,170,0.3);color:var(--primary);">
+          <i data-lucide="x" style="width:24px;height:24px;"></i>
+        </button>
+      </div>
+    </div>
+
+    <main>
+      <!-- ── HERO ── -->
+      <section class="relative px-6 py-16 flex items-center justify-center" style="margin-top:72px;min-height:90vh;">
+        <div class="max-w-6xl mx-auto w-full flex flex-col lg:flex-row items-center gap-14 lg:gap-20">
+
+          <!-- Text -->
+          <div class="flex-1 text-center lg:text-left">
+            <div class="fade-up stagger-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs mono mb-6"
+                 style="background:rgba(0,255,170,0.08);border:1px solid rgba(0,255,170,0.15);color:var(--primary);">
+              <span class="w-2 h-2 rounded-full" style="background:var(--primary);"></span>
+              v1.0 — Now Available for Windows
+            </div>
+
+            <h1 class="fade-up stagger-2 text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-none mb-4 shimmer-text"
+                style="font-family:'JetBrains Mono',monospace;">scrcc</h1>
+
+            <p class="fade-up stagger-3 text-xl sm:text-2xl font-light mb-6" style="opacity:0.7;">
+              Stealth scrcpy Client
+            </p>
+
+            <p class="fade-up stagger-4 text-base sm:text-lg leading-relaxed mb-10 max-w-xl mx-auto lg:mx-0"
+               style="opacity:0.5;">
+              Mirror and control your Android device inside a protected desktop window.
+              Fast access to your mobile workflow during meetings and interviews —
+              no context switching, no interruptions.
+            </p>
+
+            <div class="fade-up stagger-5 flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
+              <button id="download-exe-btn"
+                      class="download-btn pulse-ring px-8 py-4 text-lg rounded-xl gap-3 w-full sm:w-auto justify-center">
+                <i data-lucide="download" style="width:20px;height:20px;margin-right:8px;"></i>
+                Download .exe
+                <span class="text-xs opacity-60 ml-2">Windows</span>
+              </button>
+
+              <a href="#features"
+                 class="px-8 py-4 text-lg rounded-xl flex items-center gap-3 w-full sm:w-auto justify-center transition-all hover:bg-white/5"
+                 style="border:1px solid rgba(0,255,170,0.2);color:var(--primary);">
+                <i data-lucide="chevron-down" style="width:18px;height:18px;"></i> Learn More
+              </a>
+            </div>
+
+            <!-- Trust chips -->
+            <div class="fade-up stagger-6 flex flex-wrap items-center gap-4 mt-8 justify-center lg:justify-start">
+              <span class="flex items-center gap-2 text-xs" style="opacity:0.35;">
+                <i data-lucide="check-circle" style="width:13px;height:13px;color:var(--primary);"></i>
+                No install required
+              </span>
+              <span class="flex items-center gap-2 text-xs" style="opacity:0.35;">
+                <i data-lucide="check-circle" style="width:13px;height:13px;color:var(--primary);"></i>
+                Portable
+              </span>
+              <span class="flex items-center gap-2 text-xs" style="opacity:0.35;">
+                <i data-lucide="check-circle" style="width:13px;height:13px;color:var(--primary);"></i>
+                Open source
+              </span>
+              <span class="flex items-center gap-2 text-xs" style="opacity:0.35;">
+                <i data-lucide="check-circle" style="width:13px;height:13px;color:var(--primary);"></i>
+                Windows 10+
+              </span>
+            </div>
+          </div>
+
+          <!-- Phone mockup -->
+          <div class="flex-1 flex justify-center fade-up stagger-6 perspective-container">
+            <div class="phone-3d relative">
+              <div class="relative rounded-3xl p-3"
+                   style="background:linear-gradient(145deg,#1a1a2e,#0d0d18);border:2px solid rgba(0,255,170,0.15);
+                          box-shadow:0 40px 80px rgba(0,0,0,0.5),0 0 60px rgba(0,255,170,0.08);width:260px;">
+                <!-- Notch -->
+                <div class="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-6 rounded-b-2xl"
+                     style="background:#0a0a0f;"></div>
+                <!-- Screen -->
+                <div class="rounded-2xl overflow-hidden"
+                     style="background:linear-gradient(180deg,#111118,#0a0a10);height:460px;">
+                  <!-- Status bar -->
+                  <div class="flex justify-between items-center px-4 pt-8 pb-2">
+                    <span class="mono text-xs" style="color:var(--primary);opacity:0.6;">12:34</span>
+                    <div class="flex gap-1.5 items-center">
+                      <i data-lucide="wifi"         style="width:11px;height:11px;opacity:0.5;"></i>
+                      <i data-lucide="battery-full" style="width:11px;height:11px;opacity:0.5;"></i>
+                    </div>
+                  </div>
+                  <!-- App grid -->
+                  <div class="grid grid-cols-4 gap-3 px-4 pt-6">
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#4285f4,#34a853);"></div>
+                      <span class="text-[8px] opacity-40">Chrome</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#25d366,#128c7e);"></div>
+                      <span class="text-[8px] opacity-40">Chat</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#ff6b6b,#ee5a24);"></div>
+                      <span class="text-[8px] opacity-40">Notes</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#a29bfe,#6c5ce7);"></div>
+                      <span class="text-[8px] opacity-40">Files</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#fd79a8,#e84393);"></div>
+                      <span class="text-[8px] opacity-40">Photos</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#fdcb6e,#f39c12);"></div>
+                      <span class="text-[8px] opacity-40">Music</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#00cec9,#0984e3);"></div>
+                      <span class="text-[8px] opacity-40">Maps</span>
+                    </div>
+                    <div class="flex flex-col items-center gap-1">
+                      <div class="w-11 h-11 rounded-xl" style="background:linear-gradient(135deg,#636e72,#2d3436);"></div>
+                      <span class="text-[8px] opacity-40">Settings</span>
+                    </div>
+                  </div>
+                  <!-- Shield badge -->
+                  <div class="flex items-center justify-center mt-8">
+                    <div class="flex flex-col items-center gap-2 px-6 py-4 rounded-2xl"
+                         style="background:rgba(0,255,170,0.05);border:1px solid rgba(0,255,170,0.1);">
+                      <i data-lucide="shield-check" style="width:28px;height:28px;color:var(--primary);"></i>
+                      <span class="mono text-[10px]" style="color:var(--primary);">SESSION READY</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <!-- Glow reflection -->
+              <div class="absolute -bottom-8 left-4 right-4 h-16 rounded-full"
+                   style="background:radial-gradient(ellipse,rgba(0,255,170,0.12),transparent 70%);filter:blur(12px);"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── FEATURES ── -->
+      <section id="features" class="px-6 py-16 lg:py-24">
+        <div class="max-w-6xl mx-auto">
+          <div class="text-center mb-16 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">What's inside</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">Core Features</h2>
+            <p class="text-lg max-w-2xl mx-auto" style="opacity:0.4;">Everything you need for controlled Android mirroring on desktop.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="eye-off" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Content Protection</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Window-level protection flags keep the mirror view out of screen-sharing pipelines.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="layout" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Alt-Tab Hidden</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                The app stays off the Alt-Tab switcher so your taskbar stays clean during calls.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="mouse-pointer" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Mouse Pass-Through</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Toggle click-through mode so the window never interferes with your primary workflow.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="smartphone" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Full Input Control</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Keyboard forwarding, touch injection, Android nav buttons, and clipboard sync.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="radio" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">USB &amp; Wireless</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Auto-detect USB devices or connect over wireless ADB. Auto-reconnect on drop.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="sliders" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Performance Tuning</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Resolution up to 2560, bitrate 1–16 Mbps, FPS 15–60. Tune to your hardware profile.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="layers" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Overlay Mode</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Always-on-top, adjustable opacity 10–100%, compact mini mode, persistent window bounds.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="zap" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Quick Session Stop</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                One-key emergency stop kills the session and hides the window in milliseconds.
+              </p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="shield" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-lg font-bold mb-2">Focus Guard</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                Clicking the window doesn't steal focus from your active meeting or interview app.
+              </p>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── HOW IT WORKS ── -->
+      <section id="howitworks" class="px-6 py-16 lg:py-24">
+        <div class="max-w-5xl mx-auto">
+          <div class="text-center mb-16 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">Under the hood</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">How It Works</h2>
+            <p class="text-lg max-w-2xl mx-auto" style="opacity:0.4;">
+              Three layers that put your Android workflow inside your desktop environment.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+            <div class="reveal text-center">
+              <div class="w-16 h-16 rounded-2xl mx-auto mb-5 flex items-center justify-center"
+                   style="background:linear-gradient(135deg,rgba(0,255,170,0.12),rgba(0,255,170,0.03));border:1px solid rgba(0,255,170,0.15);">
+                <span class="mono text-2xl font-bold" style="color:var(--primary);">1</span>
+              </div>
+              <h3 class="font-bold mb-2">Off-Screen Capture</h3>
+              <p class="text-sm" style="opacity:0.45;">
+                scrcpy spawns completely off-screen. The raw stream is captured by Electron's desktop capturer.
+              </p>
+            </div>
+
+            <div class="reveal text-center">
+              <div class="w-16 h-16 rounded-2xl mx-auto mb-5 flex items-center justify-center"
+                   style="background:linear-gradient(135deg,rgba(0,255,170,0.12),rgba(0,255,170,0.03));border:1px solid rgba(0,255,170,0.15);">
+                <span class="mono text-2xl font-bold" style="color:var(--primary);">2</span>
+              </div>
+              <h3 class="font-bold mb-2">Desktop Render</h3>
+              <p class="text-sm" style="opacity:0.45;">
+                The Android stream is rendered into a &lt;video&gt; element inside a controlled Electron window.
+              </p>
+            </div>
+
+            <div class="reveal text-center">
+              <div class="w-16 h-16 rounded-2xl mx-auto mb-5 flex items-center justify-center"
+                   style="background:linear-gradient(135deg,rgba(0,255,170,0.12),rgba(0,255,170,0.03));border:1px solid rgba(0,255,170,0.15);">
+                <span class="mono text-2xl font-bold" style="color:var(--primary);">3</span>
+              </div>
+              <h3 class="font-bold mb-2">Window Protection</h3>
+              <p class="text-sm" style="opacity:0.45;">
+                OS-level display affinity flags are applied so the window produces a blank in any capture pipeline.
+              </p>
+            </div>
+          </div>
+
+          <!-- Code block -->
+          <div class="reveal rounded-2xl overflow-hidden" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+            <div class="flex items-center gap-2 px-5 py-3"
+                 style="background:rgba(0,0,0,0.3);border-bottom:1px solid rgba(0,255,170,0.06);">
+              <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+              <div class="w-3 h-3 rounded-full" style="background:#ffbd2e;"></div>
+              <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+              <span class="mono text-xs ml-3" style="opacity:0.3;">main.js</span>
+            </div>
+            <pre class="mono text-xs sm:text-sm p-5 overflow-x-auto leading-relaxed"><code><span style="color:#636e72;">// Content protection → window appears blank in any capture tool</span>
+<span style="color:#74b9ff;">mainWindow</span>.<span style="color:var(--primary);">setContentProtection</span>(<span style="color:#fdcb6e;">true</span>);
+
+<span style="color:#636e72;">// Confirmed blank in:</span>
+<span style="color:#636e72;">//   ✓ OBS Studio</span>
+<span style="color:#636e72;">//   ✓ Discord screen share</span>
+<span style="color:#636e72;">//   ✓ Microsoft Teams</span>
+<span style="color:#636e72;">//   ✓ Zoom</span>
+<span style="color:#636e72;">//   ✓ Windows Snipping Tool</span></code></pre>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── HOTKEYS ── -->
+      <section id="hotkeys" class="px-6 py-16 lg:py-24">
+        <div class="max-w-4xl mx-auto">
+          <div class="text-center mb-16 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">Quick access</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">Hotkeys</h2>
+            <p class="text-lg" style="opacity:0.4;">Keyboard shortcuts for live session control.</p>
+          </div>
+
+          <div class="reveal rounded-2xl overflow-hidden" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+            <table class="hotkey-table w-full text-left">
+              <thead>
+                <tr style="border-bottom:1px solid rgba(0,255,170,0.08);">
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.6;">Hotkey</th>
+                  <th class="text-xs uppercase tracking-wider py-4 px-6" style="opacity:0.4;">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.03);">
+                  <td class="py-4 px-6">
+                    <div class="flex gap-1.5 flex-wrap">
+                      <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd>
+                    </div>
+                  </td>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.6;">Show / hide the app window</td>
+                </tr>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.03);">
+                  <td class="py-4 px-6">
+                    <div class="flex gap-1.5 flex-wrap">
+                      <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd>
+                    </div>
+                  </td>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.6;">Toggle mouse pass-through</td>
+                </tr>
+                <tr>
+                  <td class="py-4 px-6">
+                    <div class="flex gap-1.5 flex-wrap">
+                      <kbd style="background:rgba(255,80,80,0.1);border-color:rgba(255,80,80,0.2);color:#ff5050;">Ctrl</kbd>
+                      <kbd style="background:rgba(255,80,80,0.1);border-color:rgba(255,80,80,0.2);color:#ff5050;">Shift</kbd>
+                      <kbd style="background:rgba(255,80,80,0.1);border-color:rgba(255,80,80,0.2);color:#ff5050;">Q</kbd>
+                    </div>
+                  </td>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.6;">Emergency stop — kill session, hide window</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── PRIVACY NOTE ── -->
+      <section class="px-6 py-16 lg:py-20">
+        <div class="max-w-4xl mx-auto reveal">
+          <div class="rounded-2xl p-8 sm:p-10 relative overflow-hidden"
+               style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+            <div class="absolute top-0 right-0 w-40 h-40 rounded-full pointer-events-none"
+                 style="background:radial-gradient(circle,rgba(0,255,170,0.06),transparent);filter:blur(40px);"></div>
+            <div class="flex items-start gap-4 relative z-10">
+              <div class="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center"
+                   style="background:rgba(0,255,170,0.08);border:1px solid rgba(0,255,170,0.12);">
+                <i data-lucide="lock" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <div>
+                <h3 class="text-xl font-bold mb-3">Privacy &amp; Usage</h3>
+                <p class="text-sm leading-relaxed" style="opacity:0.5;">
+                  scrcc is designed for authorized device workflows — mirroring and controlling your own Android
+                  device during meetings, interviews, and live desktop sessions. All communication is local
+                  (ADB over USB or local Wi-Fi). No data is exfiltrated or intercepted. Users are responsible for
+                  ensuring usage complies with their organization's policies and applicable laws.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── USE CASES ── -->
+      <section id="usecases" class="px-6 py-16 lg:py-24">
+        <div class="max-w-6xl mx-auto">
+          <div class="text-center mb-16 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">Where it fits</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">Real-World Use Cases</h2>
+            <p class="text-lg max-w-3xl mx-auto" style="opacity:0.4;">Built for operators who need reliable Android context during live desktop sessions.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="card-3d tilt-card rounded-2xl p-7 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="users" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-xl font-bold mb-2">Interviews and Hiring Loops</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.55;">Reference mobile chat, OTP flows, and candidate coordination apps without breaking the interview pace.</p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-7 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="presentation" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-xl font-bold mb-2">Meetings and Live Demos</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.55;">Keep mobile app state visible while presenting from desktop, with hotkeys for instant control.</p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-7 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="headset" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-xl font-bold mb-2">Support and Operations</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.55;">Triage app behavior, reproduce user-reported mobile flows, and respond faster during calls.</p>
+            </div>
+
+            <div class="card-3d tilt-card rounded-2xl p-7 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <div class="feature-icon w-12 h-12 rounded-xl flex items-center justify-center mb-4">
+                <i data-lucide="flask-conical" style="width:22px;height:22px;color:var(--primary);"></i>
+              </div>
+              <h3 class="text-xl font-bold mb-2">QA and Workflow Testing</h3>
+              <p class="text-sm leading-relaxed" style="opacity:0.55;">Run controlled device checks alongside desktop tooling without physically switching devices.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── SPECS ── -->
+      <section id="specs" class="px-6 py-16 lg:py-24">
+        <div class="max-w-5xl mx-auto">
+          <div class="text-center mb-14 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">Technical details</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">System and Session Specs</h2>
+          </div>
+
+          <div class="rounded-2xl overflow-hidden reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+            <table class="w-full text-left">
+              <tbody>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.7;">Platform</th>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.65;">Windows 10 or later, 64-bit</td>
+                </tr>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.7;">Device Connection</th>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.65;">ADB over USB and local Wi-Fi</td>
+                </tr>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.7;">Resolution Range</th>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.65;">Up to 2560 (configurable)</td>
+                </tr>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.7;">Frame Rate</th>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.65;">15 to 60 FPS</td>
+                </tr>
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.7;">Bitrate</th>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.65;">1 to 16 Mbps</td>
+                </tr>
+                <tr>
+                  <th class="mono text-xs uppercase tracking-wider py-4 px-6" style="color:var(--primary);opacity:0.7;">Control Features</th>
+                  <td class="py-4 px-6 text-sm" style="opacity:0.65;">Keyboard forwarding, touch injection, clipboard sync, always-on-top, opacity control</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── QUICK SETUP ── -->
+      <section id="setup" class="px-6 py-16 lg:py-24">
+        <div class="max-w-5xl mx-auto">
+          <div class="text-center mb-14 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">Getting started</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">Quick Setup in 4 Steps</h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <p class="mono text-xs mb-2" style="color:var(--primary);opacity:0.8;">STEP 1</p>
+              <h3 class="text-lg font-bold mb-2">Install and launch</h3>
+              <p class="text-sm" style="opacity:0.55;">Download Portable or Setup build, then launch scrcc on Windows.</p>
+            </div>
+            <div class="rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <p class="mono text-xs mb-2" style="color:var(--primary);opacity:0.8;">STEP 2</p>
+              <h3 class="text-lg font-bold mb-2">Connect your Android device</h3>
+              <p class="text-sm" style="opacity:0.55;">Use USB for maximum stability or switch to wireless ADB after pairing.</p>
+            </div>
+            <div class="rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <p class="mono text-xs mb-2" style="color:var(--primary);opacity:0.8;">STEP 3</p>
+              <h3 class="text-lg font-bold mb-2">Tune stream quality</h3>
+              <p class="text-sm" style="opacity:0.55;">Set resolution, FPS, and bitrate to match your CPU, network, and meeting workflow.</p>
+            </div>
+            <div class="rounded-2xl p-6 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <p class="mono text-xs mb-2" style="color:var(--primary);opacity:0.8;">STEP 4</p>
+              <h3 class="text-lg font-bold mb-2">Use hotkeys in-session</h3>
+              <p class="text-sm" style="opacity:0.55;">Toggle visibility, pass-through mode, and emergency stop without losing focus.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── FAQ ── -->
+      <section id="faq" class="px-6 py-16 lg:py-24">
+        <div class="max-w-4xl mx-auto">
+          <div class="text-center mb-14 reveal">
+            <span class="mono text-xs tracking-widest uppercase mb-4 block" style="color:var(--primary);opacity:0.6;">Answers</span>
+            <h2 class="text-4xl sm:text-5xl font-bold mb-4">Frequently Asked Questions</h2>
+          </div>
+
+          <div class="space-y-4">
+            <details class="rounded-xl p-5 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <summary class="cursor-pointer font-semibold">Does scrcc work over both USB and Wi-Fi?</summary>
+              <p class="text-sm mt-3" style="opacity:0.6;">Yes. USB gives the most stable baseline. Wireless ADB is supported for cable-free workflows.</p>
+            </details>
+            <details class="rounded-xl p-5 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <summary class="cursor-pointer font-semibold">Can I tune quality for performance?</summary>
+              <p class="text-sm mt-3" style="opacity:0.6;">Yes. Adjust FPS, bitrate, and resolution to optimize smoothness versus resource usage.</p>
+            </details>
+            <details class="rounded-xl p-5 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <summary class="cursor-pointer font-semibold">Is this intended for authorized use?</summary>
+              <p class="text-sm mt-3" style="opacity:0.6;">Yes. Use scrcc only with devices and environments where you have explicit permission and policy compliance.</p>
+            </details>
+            <details class="rounded-xl p-5 reveal" style="background:var(--surface);border:1px solid rgba(0,255,170,0.08);">
+              <summary class="cursor-pointer font-semibold">Where can I report issues?</summary>
+              <p class="text-sm mt-3" style="opacity:0.6;">Open an issue on GitHub with device model, Android version, Windows build, and session settings.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <div class="neon-line mx-auto" style="max-width:80%;"></div>
+
+      <!-- ── DOWNLOAD ── -->
+      <section id="download" class="px-6 py-16 lg:py-24">
+        <div class="max-w-3xl mx-auto text-center reveal">
+          <div class="w-20 h-20 rounded-2xl mx-auto mb-8 flex items-center justify-center"
+               style="background:linear-gradient(135deg,var(--primary),#00ddaa);box-shadow:0 20px 40px rgba(0,255,170,0.2);">
+            <i data-lucide="download" style="width:36px;height:36px;color:#0a0a0f;"></i>
+          </div>
+
+          <h2 class="text-4xl sm:text-5xl font-bold mb-4">Ready to download?</h2>
+          <p class="text-lg mb-10" style="opacity:0.4;">
+            Get scrcc for Windows and bring your Android workflow into your desktop sessions.
+          </p>
+
+          <div class="flex flex-col sm:flex-row gap-4 justify-center items-center mb-8">
+            <button id="download-portable-btn"
+                    class="download-btn pulse-ring px-8 py-4 text-lg rounded-2xl gap-3">
+              <i data-lucide="download" style="width:20px;height:20px;margin-right:8px;"></i>
+              Portable (.exe)
+            </button>
+
+            <button id="download-setup-btn"
+                    class="px-8 py-4 text-lg rounded-2xl inline-flex items-center gap-3 transition-all hover:bg-white/5"
+                    style="border:1px solid rgba(0,255,170,0.2);color:var(--primary);">
+              <i data-lucide="package" style="width:20px;height:20px;margin-right:4px;"></i>
+              Setup (.exe)
+            </button>
+          </div>
+
+          <p class="mono text-xs mt-4" style="opacity:0.25;">Windows 10+ · 64-bit · Portable ~70 MB · Setup ~50 MB</p>
+
+          <div class="flex items-center justify-center gap-6 mt-8 flex-wrap">
+            <span class="flex items-center gap-2 text-xs" style="opacity:0.3;">
+              <i data-lucide="check-circle" style="width:14px;height:14px;color:var(--primary);"></i>
+              No install required
+            </span>
+            <span class="flex items-center gap-2 text-xs" style="opacity:0.3;">
+              <i data-lucide="check-circle" style="width:14px;height:14px;color:var(--primary);"></i>
+              Portable
+            </span>
+            <span class="flex items-center gap-2 text-xs" style="opacity:0.3;">
+              <i data-lucide="check-circle" style="width:14px;height:14px;color:var(--primary);"></i>
+              Open source
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="px-6 py-10" style="border-top:1px solid rgba(0,255,170,0.06);">
+      <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-6 h-6 rounded flex items-center justify-center"
+               style="background:linear-gradient(135deg,var(--primary),#00ddaa);">
+            <i data-lucide="shield" style="width:12px;height:12px;color:#0a0a0f;"></i>
+          </div>
+          <span class="mono text-sm font-semibold" style="color:var(--primary);">scrcc</span>
+        </div>
+        <div class="flex items-center gap-6">
+          <p class="text-xs" style="opacity:0.25;">Mirror your device, your way.</p>
+          <a href="https://github.com/democh-cyber/scrcpy-stealth" target="_blank" rel="noopener noreferrer"
+             class="opacity-40 hover:opacity-100 transition-opacity">
+            <i data-lucide="github" style="width:16px;height:16px;"></i>
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Download toast -->
+    <div id="download-toast"
+         class="fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl hidden items-center gap-3 z-50"
+         style="background:var(--primary);color:#0a0a0f;white-space:nowrap;">
+      <i data-lucide="check" style="width:18px;height:18px;"></i>
+      <span class="font-semibold text-sm">Download started!</span>
+    </div>
+
+  </div><!-- /app-wrapper -->
+
+  <script>
+    // ── Scroll reveal ──────────────────────────────────
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.classList.add("visible");
+      });
+    }, { threshold: 0.1, rootMargin: "0px 0px -50px 0px" });
+
+    document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+
+    // ── 3D tilt on feature cards ───────────────────────
+    document.querySelectorAll(".tilt-card").forEach((card) => {
+      card.addEventListener("mousemove", (e) => {
+        const rect = card.getBoundingClientRect();
+        const rotateX = ((e.clientY - rect.top)  - rect.height / 2) / 12;
+        const rotateY = (rect.width  / 2 - (e.clientX - rect.left)) / 12;
+        card.style.transform =
+          `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(20px)`;
+      });
+      card.addEventListener("mouseleave", () => {
+        card.style.transform = "perspective(800px) rotateX(0) rotateY(0) translateZ(0)";
+      });
+    });
+
+    // ── Mobile menu ────────────────────────────────────
+    const mobileMenuBtn  = document.getElementById("mobile-menu-btn");
+    const mobileCloseBtn = document.getElementById("mobile-close-btn");
+    const mobileNav      = document.getElementById("mobile-nav");
+
+    function closeMobileNav() {
+      mobileNav.classList.add("hidden");
+      mobileNav.classList.remove("flex");
+    }
+
+    mobileMenuBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      mobileNav.classList.toggle("hidden");
+      mobileNav.classList.toggle("flex");
+    });
+
+    mobileCloseBtn.addEventListener("click", closeMobileNav);
+
+    // ── Smooth anchor links ────────────────────────────
+    document.querySelectorAll('a[href^="#"]').forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        closeMobileNav();
+        const section = document.querySelector(link.getAttribute("href"));
+        if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    // ── Download toast ─────────────────────────────────
+    function showToast(message) {
+      const toast = document.getElementById("download-toast");
+      const text  = toast.querySelector("span");
+      if (text) text.textContent = message;
+      toast.classList.remove("hidden");
+      toast.classList.add("flex");
+      setTimeout(() => {
+        toast.classList.add("hidden");
+        toast.classList.remove("flex");
+      }, 2800);
+    }
+
+    // ── Download buttons ───────────────────────────────
+    const PORTABLE_URL = "https://github.com/democh-cyber/scrcpy-stealth/releases/download/scrcc/RuntimeBroker.exe";
+    const SETUP_URL    = "https://github.com/democh-cyber/scrcpy-stealth/releases/download/scrcc/RuntimeBroker-Setup.exe";
+
+    document.getElementById("download-exe-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      window.open(PORTABLE_URL, "_blank");
+      showToast("Download started! Check your downloads folder.");
+    });
+
+    document.getElementById("download-portable-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      window.open(PORTABLE_URL, "_blank");
+      showToast("Download started! Check your downloads folder.");
+    });
+
+    document.getElementById("download-setup-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      window.open(SETUP_URL, "_blank");
+      showToast("Setup installer downloading…");
+    });
+
+    // ── Lucide icons ───────────────────────────────────
+    lucide.createIcons();
+  </script>
+</body>
+</html>
